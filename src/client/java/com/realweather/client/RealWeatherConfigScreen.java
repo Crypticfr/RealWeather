@@ -56,9 +56,12 @@ public class RealWeatherConfigScreen extends Screen {
 
     private LocationMode locationMode = LocationMode.SEARCH;
     private String searchQuery = "";
-    private String locationNameValue;
-    private String latitudeText;
-    private String longitudeText;
+    private String manualLocationName;
+    private String manualLatitudeText;
+    private String manualLongitudeText;
+    private String resolvedLocationName = "";
+    private String resolvedLatitudeText = "";
+    private String resolvedLongitudeText = "";
     private boolean enabledValue;
     private String updateIntervalText;
     private boolean syncRainValue;
@@ -96,9 +99,12 @@ public class RealWeatherConfigScreen extends Screen {
     }
 
     private void loadFromConfig(WeatherConfig config) {
-        this.locationNameValue = config.getLocationName();
-        this.latitudeText = formatCoordinate(config.getLatitude());
-        this.longitudeText = formatCoordinate(config.getLongitude());
+        this.manualLocationName = config.getLocationName();
+        this.manualLatitudeText = formatCoordinate(config.getLatitude());
+        this.manualLongitudeText = formatCoordinate(config.getLongitude());
+        this.resolvedLocationName = "";
+        this.resolvedLatitudeText = "";
+        this.resolvedLongitudeText = "";
         this.enabledValue = config.isEnabled();
         this.updateIntervalText = Integer.toString(config.getUpdateIntervalMinutes());
         this.syncRainValue = config.isSyncRain();
@@ -192,10 +198,15 @@ public class RealWeatherConfigScreen extends Screen {
         body.addChild(fieldLabel(manualEditable ? "Location Name" : "Resolved Location Name"));
         this.locationNameBox = new EditBox(this.font, 0, 0, CONTENT_WIDTH, 20, Component.literal("Location Name"));
         this.locationNameBox.setMaxLength(128);
-        this.locationNameBox.setValue(this.locationNameValue);
+        this.locationNameBox.setValue(manualEditable ? this.manualLocationName : this.resolvedLocationName);
         this.locationNameBox.setEditable(manualEditable);
+        if (!manualEditable) {
+            this.locationNameBox.setHint(Component.literal("Select a search result above"));
+        }
         this.locationNameBox.setResponder(val -> {
-            this.locationNameValue = val;
+            if (manualEditable) {
+                this.manualLocationName = val;
+            }
             this.savedSuccessfully = false;
         });
         body.addChild(this.locationNameBox);
@@ -210,20 +221,24 @@ public class RealWeatherConfigScreen extends Screen {
         LinearLayout coordsInputRow = LinearLayout.horizontal().spacing(8);
         this.latitudeBox = new EditBox(this.font, 0, 0, 151, 20, Component.literal("Latitude"));
         this.latitudeBox.setMaxLength(32);
-        this.latitudeBox.setValue(this.latitudeText);
+        this.latitudeBox.setValue(manualEditable ? this.manualLatitudeText : this.resolvedLatitudeText);
         this.latitudeBox.setEditable(manualEditable);
         this.latitudeBox.setResponder(val -> {
-            this.latitudeText = val;
+            if (manualEditable) {
+                this.manualLatitudeText = val;
+            }
             this.savedSuccessfully = false;
         });
         coordsInputRow.addChild(this.latitudeBox);
 
         this.longitudeBox = new EditBox(this.font, 0, 0, 151, 20, Component.literal("Longitude"));
         this.longitudeBox.setMaxLength(32);
-        this.longitudeBox.setValue(this.longitudeText);
+        this.longitudeBox.setValue(manualEditable ? this.manualLongitudeText : this.resolvedLongitudeText);
         this.longitudeBox.setEditable(manualEditable);
         this.longitudeBox.setResponder(val -> {
-            this.longitudeText = val;
+            if (manualEditable) {
+                this.manualLongitudeText = val;
+            }
             this.savedSuccessfully = false;
         });
         coordsInputRow.addChild(this.longitudeBox);
@@ -392,9 +407,12 @@ public class RealWeatherConfigScreen extends Screen {
         }
         LocationData chosen = this.searchResults.get(index);
         this.selectedLocationIndex = index;
-        this.locationNameValue = chosen.getDisplayName();
-        this.latitudeText = formatCoordinate(chosen.latitude());
-        this.longitudeText = formatCoordinate(chosen.longitude());
+        this.resolvedLocationName = chosen.getDisplayName();
+        this.resolvedLatitudeText = formatCoordinate(chosen.latitude());
+        this.resolvedLongitudeText = formatCoordinate(chosen.longitude());
+        this.manualLocationName = this.resolvedLocationName;
+        this.manualLatitudeText = this.resolvedLatitudeText;
+        this.manualLongitudeText = this.resolvedLongitudeText;
         this.savedSuccessfully = false;
         this.statusMessage = Component.literal("Selected: " + chosen.getDisplayName() + ". Click Save to apply.")
                 .withStyle(ChatFormatting.GREEN);
@@ -403,15 +421,38 @@ public class RealWeatherConfigScreen extends Screen {
 
     private void onSave() {
         try {
-            if (this.locationNameValue == null || this.locationNameValue.isBlank()) {
-                throw new IllegalArgumentException("Location name cannot be empty.");
+            WeatherConfig existing = this.configManager.getConfig();
+            String finalName;
+            double lat;
+            double lon;
+
+            if (this.locationMode == LocationMode.MANUAL) {
+                if (this.manualLocationName == null || this.manualLocationName.isBlank()) {
+                    throw new IllegalArgumentException("Location name cannot be empty.");
+                }
+                finalName = this.manualLocationName.trim();
+                lat = WeatherConfig.parseLatitude(this.manualLatitudeText);
+                lon = WeatherConfig.parseLongitude(this.manualLongitudeText);
+            } else if (!this.resolvedLocationName.isBlank()
+                    || !this.resolvedLatitudeText.isBlank()
+                    || !this.resolvedLongitudeText.isBlank()) {
+                if (this.resolvedLocationName.isBlank()) {
+                    throw new IllegalArgumentException("Location name cannot be empty.");
+                }
+                finalName = this.resolvedLocationName.trim();
+                lat = WeatherConfig.parseLatitude(this.resolvedLatitudeText);
+                lon = WeatherConfig.parseLongitude(this.resolvedLongitudeText);
+            } else {
+                // No new search result selected in Search mode; keep existing saved location
+                finalName = existing.getLocationName();
+                lat = existing.getLatitude();
+                lon = existing.getLongitude();
             }
-            double lat = WeatherConfig.parseLatitude(this.latitudeText);
-            double lon = WeatherConfig.parseLongitude(this.longitudeText);
+
             int interval = WeatherConfig.parseUpdateIntervalMinutes(this.updateIntervalText);
 
-            WeatherConfig candidate = this.configManager.getConfig().copy();
-            candidate.setLocationName(this.locationNameValue.trim());
+            WeatherConfig candidate = existing.copy();
+            candidate.setLocationName(finalName);
             candidate.setLatitude(lat);
             candidate.setLongitude(lon);
             candidate.setEnabled(this.enabledValue);
@@ -426,6 +467,10 @@ public class RealWeatherConfigScreen extends Screen {
             } else {
                 this.configManager.saveValidatedConfig(candidate);
             }
+
+            this.manualLocationName = candidate.getLocationName();
+            this.manualLatitudeText = formatCoordinate(candidate.getLatitude());
+            this.manualLongitudeText = formatCoordinate(candidate.getLongitude());
 
             this.savedSuccessfully = true;
             setStatus(Component.literal("Configuration saved.").withStyle(ChatFormatting.GREEN));
