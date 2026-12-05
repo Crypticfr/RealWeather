@@ -11,8 +11,12 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.util.Objects;
 
 public class RealWeather implements ModInitializer {
     public static final String MOD_ID = "realweather";
@@ -77,6 +81,44 @@ public class RealWeather implements ModInitializer {
 
     public WeatherScheduler getWeatherScheduler() {
         return weatherScheduler;
+    }
+
+    public void applyUpdatedConfig(com.realweather.config.WeatherConfig updatedConfig) throws IOException {
+        applyAndSyncConfig(configManager, weatherManager, weatherScheduler, updatedConfig);
+    }
+
+    public static void applyAndSyncConfig(
+            ConfigManager configManager,
+            WeatherManager weatherManager,
+            WeatherScheduler weatherScheduler,
+            com.realweather.config.WeatherConfig updatedConfig
+    ) throws IOException {
+        Objects.requireNonNull(configManager, "configManager cannot be null");
+        configManager.saveValidatedConfig(updatedConfig);
+
+        if (weatherManager != null) {
+            weatherManager.invalidateInFlight();
+        }
+
+        if (weatherScheduler != null) {
+            MinecraftServer server = weatherScheduler.getCurrentServer();
+            if (server != null && !server.isStopped()) {
+                server.execute(() -> {
+                    if (server.isStopped()) {
+                        return;
+                    }
+                    com.realweather.config.WeatherConfig active = configManager.getConfig();
+                    if (active.isEnabled()) {
+                        weatherScheduler.triggerSync(true);
+                    } else if (weatherManager != null) {
+                        weatherManager.invalidateInFlight();
+                        weatherManager.getWeatherController().restoreVanillaWeather(server);
+                    }
+                });
+            }
+        } else if (weatherManager != null && configManager.getConfig().isEnabled()) {
+            weatherManager.syncWeather(null, configManager.getConfig(), true);
+        }
     }
 
     public static Identifier id(String path) {

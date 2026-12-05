@@ -111,4 +111,56 @@ class WeatherConfigTest {
         assertEquals(30, deserialized.getUpdateIntervalMinutes());
         assertTrue(deserialized.isDebugLogging());
     }
+
+    @Test
+    @DisplayName("Verify strict latitude and longitude parsing rejects out-of-range, NaN, Infinite, and invalid inputs")
+    void testStrictCoordinateParsing() {
+        // Valid boundary & decimal values
+        assertEquals(-90.0, WeatherConfig.parseLatitude("-90"), 0.0001);
+        assertEquals(90.0, WeatherConfig.parseLatitude("90.0"), 0.0001);
+        assertEquals(22.7167, WeatherConfig.parseLatitude(" 22.7167 "), 0.0001);
+        assertEquals(-180.0, WeatherConfig.parseLongitude("-180"), 0.0001);
+        assertEquals(180.0, WeatherConfig.parseLongitude("180.0"), 0.0001);
+        assertEquals(88.35, WeatherConfig.parseLongitude(" 88.35 "), 0.0001);
+
+        // Invalid latitudes
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude("90.001"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude("-90.001"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude("NaN"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude("Infinity"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude("-Infinity"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude("not-a-number"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude("  "));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLatitude(null));
+
+        // Invalid longitudes
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude("180.001"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude("-180.001"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude("NaN"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude("Infinity"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude("-Infinity"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude("xyz"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude(""));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseLongitude(null));
+    }
+
+    @Test
+    @DisplayName("Verify strict update interval parsing and strict config validation")
+    void testStrictIntervalAndConfigValidation() {
+        assertEquals(1, WeatherConfig.parseUpdateIntervalMinutes("1"));
+        assertEquals(60, WeatherConfig.parseUpdateIntervalMinutes(" 60 "));
+
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseUpdateIntervalMinutes("0"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseUpdateIntervalMinutes("-5"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseUpdateIntervalMinutes("12.5"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseUpdateIntervalMinutes("abc"));
+        assertThrows(IllegalArgumentException.class, () -> WeatherConfig.parseUpdateIntervalMinutes(""));
+
+        WeatherConfig valid = new WeatherConfig();
+        assertDoesNotThrow(valid::validateStrict);
+
+        WeatherConfig copy = valid.copy();
+        assertEquals(valid, copy);
+        assertNotSame(valid, copy);
+    }
 }

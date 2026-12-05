@@ -90,8 +90,16 @@ public class OpenMeteoGeocodingProvider implements GeocodingProvider {
                                     ? obj.get("country_code").getAsString() : null;
                             String admin = obj.has("admin1") && !obj.get("admin1").isJsonNull()
                                     ? obj.get("admin1").getAsString() : null;
-                            double lat = obj.has("latitude") ? obj.get("latitude").getAsDouble() : 0.0;
-                            double lon = obj.has("longitude") ? obj.get("longitude").getAsDouble() : 0.0;
+                            if (!obj.has("latitude") || obj.get("latitude").isJsonNull()
+                                    || !obj.has("longitude") || obj.get("longitude").isJsonNull()) {
+                                continue;
+                            }
+                            double lat = obj.get("latitude").getAsDouble();
+                            double lon = obj.get("longitude").getAsDouble();
+                            if (!com.realweather.config.WeatherConfig.isValidLatitude(lat)
+                                    || !com.realweather.config.WeatherConfig.isValidLongitude(lon)) {
+                                continue;
+                            }
                             String tz = obj.has("timezone") && !obj.get("timezone").isJsonNull()
                                     ? obj.get("timezone").getAsString() : "UTC";
 

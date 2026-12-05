@@ -9,10 +9,12 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
+import java.util.Objects;
 
 public class ConfigManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -22,8 +24,16 @@ public class ConfigManager {
     private volatile WeatherConfig currentConfig;
 
     public ConfigManager() {
-        this.configPath = FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE_NAME);
+        this(FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE_NAME));
+    }
+
+    public ConfigManager(Path configPath) {
+        this.configPath = Objects.requireNonNull(configPath, "configPath cannot be null");
         this.currentConfig = new WeatherConfig();
+    }
+
+    public Path getConfigPath() {
+        return configPath;
     }
 
     public WeatherConfig getConfig() {
@@ -67,19 +77,39 @@ public class ConfigManager {
 
     public synchronized void saveConfig() {
         try {
-            if (configPath.getParent() != null && !Files.exists(configPath.getParent())) {
-                Files.createDirectories(configPath.getParent());
-            }
-
-            Path tempFile = configPath.resolveSibling(CONFIG_FILE_NAME + ".tmp");
-            try (BufferedWriter writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
-                GSON.toJson(currentConfig, writer);
-            }
-
-            Files.move(tempFile, configPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            writeConfigAtomically(currentConfig);
             RealWeather.LOGGER.info("Saved configuration to {}.", configPath);
         } catch (IOException e) {
             RealWeather.LOGGER.error("Failed to save configuration to {}: {}", configPath, e.getMessage());
+        }
+    }
+
+    public synchronized void saveValidatedConfig(WeatherConfig newConfig) throws IOException {
+        if (newConfig == null) {
+            throw new IllegalArgumentException("Configuration cannot be null.");
+        }
+        WeatherConfig candidate = newConfig.copy();
+        candidate.validateStrict();
+
+        writeConfigAtomically(candidate);
+        this.currentConfig = candidate;
+        RealWeather.LOGGER.info("Saved validated configuration to {}.", configPath);
+    }
+
+    private void writeConfigAtomically(WeatherConfig config) throws IOException {
+        if (configPath.getParent() != null && !Files.exists(configPath.getParent())) {
+            Files.createDirectories(configPath.getParent());
+        }
+
+        Path tempFile = configPath.resolveSibling(CONFIG_FILE_NAME + ".tmp");
+        try (BufferedWriter writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
+            GSON.toJson(config, writer);
+        }
+
+        try {
+            Files.move(tempFile, configPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tempFile, configPath, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

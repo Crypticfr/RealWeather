@@ -78,6 +78,10 @@ public class WeatherScheduler {
         weatherManager.syncWeather(currentServer, config, force);
     }
 
+    public MinecraftServer getCurrentServer() {
+        return currentServer;
+    }
+
     public boolean isRunning() {
         return isRunning;
     }

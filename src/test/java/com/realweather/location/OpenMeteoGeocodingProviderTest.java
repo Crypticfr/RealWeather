@@ -192,4 +192,15 @@ class OpenMeteoGeocodingProviderTest {
 
         assertInstanceOf(WeatherApiException.class, ex.getCause());
     }
+
+    @Test
+    @DisplayName("Verify geocoding network connection failure completes exceptionally")
+    void testGeocodingNetworkFailure() {
+        // Connect to a port with no listener
+        String unreachableUrl = "http://127.0.0.1:1/v1/search";
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build();
+        OpenMeteoGeocodingProvider provider = new OpenMeteoGeocodingProvider(client, unreachableUrl, Duration.ofMillis(500));
+
+        assertThrows(ExecutionException.class, () -> provider.search("London", 5).get());
+    }
 }
