@@ -101,4 +101,6 @@ Output JAR is generated in `build/libs/`.
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+**All Rights Reserved (ARR)** — See [LICENSE](LICENSE) for full terms.
+
+RealWeather and its source code are proprietary (`Copyright (c) 2026 RealWeather. All rights reserved.`). Permission is granted to download, install, and use unmodified copies of this mod for personal, non-commercial Minecraft gameplay. Copying, modifying, creating derivative works, publishing forks, or redistributing modified or unmodified versions of the mod or source code (or any commercial distribution) without prior explicit written permission from the copyright holder is prohibited.

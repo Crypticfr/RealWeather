@@ -11,7 +11,7 @@
     "homepage": "https://github.com/Crypticfr/RealWeather",
     "sources": "https://github.com/Crypticfr/RealWeather"
   },
-  "license": "MIT",
+  "license": "ARR",
   "icon": "assets/realweather/icon.png",
   "environment": "*",
   "entrypoints": {
